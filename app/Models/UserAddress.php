@@ -4,10 +4,12 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\User;
+use App\Models\Address;
 
 class UserAddress extends Model
 {
-    use HasFactory;
+     use HasFactory;
 
     protected $table = 'user_addresses';
 
@@ -21,6 +23,7 @@ class UserAddress extends Model
     /*
        *** Relations ***
     */
+
     public function user()
     {
         return $this->belongsTo(User::class);
@@ -31,3 +34,4 @@ class UserAddress extends Model
         return $this->belongsTo(Address::class);
     }
 }
+

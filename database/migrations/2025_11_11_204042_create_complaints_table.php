@@ -12,22 +12,27 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('complaints', function (Blueprint $table) {
-            $table->id();
-            $table->uuid()->unique();//for external usage
-            $table->string('reference_code')->unique();//for internal usage
-            $table->string('title');
-            $table->text('description')->nullable();
-            $table->enum('priority',['LOW', 'MEDIUM', 'HIGH'])->default('medium');
-            $table->enum('status',['new', 'in_progress', 'done', 'rejected'])->default('new');
-            $table->foreignId('locked_by')->nullable()->constrained('users')->cascadeOnDelete();
-            $table->foreignId('complaint_type_id')->constrained('complaint_types')->cascadeOnDelete();
-            $table->foreignId('government_agency_id')->constrained('government_agencies')->cascadeOnDelete();
-            $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();//who make the complaint
-            $table->foreignId('assigned_to')->constrained('users')->cascadeOnDelete();
-            $table->foreignId('updated_by')->constrained('users')->cascadeOnDelete();
-            $table->foreignId('deleted_by')->constrained('users')->cascadeOnDelete();
-            $table->timestamps();
-        });
+
+    $table->id();
+    $table->string('reference_code')->unique();
+    $table->string('title');
+    $table->text('description')->nullable();
+    $table->enum('priority',['LOW', 'MEDIUM', 'HIGH'])->default('MEDIUM');
+    $table->enum('status',['new', 'in_progress', 'done', 'rejected'])->default('new');
+
+    $table->foreignId('locked_by')->nullable()->constrained('users')->nullOnDelete();
+    //$table->foreignId('complaint_type_id')->constrained('complaint_types')->cascadeOnDelete();
+    //$table->foreignId('government_agency_id')->constrained('government_agencies')->cascadeOnDelete();
+    $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
+
+    $table->foreignId('assigned_to')->nullable()->constrained('users')->nullOnDelete();
+    $table->foreignId('updated_by')->nullable()->constrained('users')->nullOnDelete();
+    $table->foreignId('deleted_by')->nullable()->constrained('users')->nullOnDelete();
+
+    $table->timestamps();
+});
+
+
     }
 
     /**

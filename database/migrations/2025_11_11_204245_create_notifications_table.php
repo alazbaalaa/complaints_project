@@ -13,7 +13,6 @@ return new class extends Migration
     {
         Schema::create('notifications', function (Blueprint $table) {
             $table->id();
-            $table->uuid()->unique();
             $table->foreignId('user_id')->nullable()
                 ->comment('المستخدم - null للإشعارات العامة')
                 ->constrained('users')->nullOnDelete();
@@ -41,3 +40,4 @@ return new class extends Migration
         Schema::dropIfExists('notifications');
     }
 };
+

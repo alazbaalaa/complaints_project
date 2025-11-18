@@ -2,15 +2,16 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
+use App\Models\User;
+use App\Models\Address;
+use App\Models\Complaint;
+
 class GovernmentAgency extends Model
 {
-    use HasFactory, HasUuids;
-
-    protected $table = 'government_agencies';
+    use HasFactory;
 
     protected $fillable = [
         'code',
@@ -22,9 +23,6 @@ class GovernmentAgency extends Model
         'address_id',
     ];
 
-    /*
-       *** Relations ***
-    */
     public function users()
     {
         return $this->hasMany(User::class);
@@ -34,6 +32,7 @@ class GovernmentAgency extends Model
     {
         return $this->belongsTo(Address::class);
     }
+
     public function complaints()
     {
         return $this->hasMany(Complaint::class);

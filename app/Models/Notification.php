@@ -2,15 +2,15 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+use App\Models\User;
 
 class Notification extends Model
 {
-    use HasFactory, HasUuids;
-
-    protected $table = 'notifications';
+    use HasFactory, SoftDeletes;
 
     protected $fillable = [
         'user_id',
@@ -18,19 +18,22 @@ class Notification extends Model
         'title',
         'message',
         'notification_type',
-        'notifiable',
+        'notifiable_id',
+        'notifiable_type',
         'read_at',
         'scheduled_at',
         'sent_at',
     ];
 
-    /*
-       *** Relations ***
-    */
+    protected $casts = [
+        'read_at' => 'datetime',
+        'scheduled_at' => 'datetime',
+        'sent_at' => 'datetime'
+    ];
 
-    public function notifiable()
+    public function user()
     {
-        return $this->morphTo();
+        return $this->belongsTo(User::class);
     }
 
     public function sender()
@@ -38,9 +41,8 @@ class Notification extends Model
         return $this->belongsTo(User::class, 'sender_id');
     }
 
-    //receiver
-    public function user()
+    public function notifiable()
     {
-        return $this->belongsTo(User::class, 'user_id');
+        return $this->morphTo();
     }
 }

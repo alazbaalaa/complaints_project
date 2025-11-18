@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('user_addresses', function (Blueprint $table) {
             $table->id();
             $table->boolean('is_primary')->default(true);
-            $table->enum('relationship_type', ['owner', 'resident', 'relative', 'other'])->comment('مالك، مقيم، قريب، آخر');
+            $table->enum('relationship_type', ['owner', 'resident', 'relative', 'other'])->comment('owner, resident, relative, other ');
             $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
             $table->foreignId('address_id')->constrained('addresses')->cascadeOnDelete();
 

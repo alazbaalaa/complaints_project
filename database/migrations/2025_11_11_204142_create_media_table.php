@@ -12,12 +12,11 @@ return new class extends Migration
     {
         Schema::create('media', function (Blueprint $table) {
             $table->id();
-            $table->uuid()->unique();
             $table->foreignId('complaint_id')->constrained('complaints')->cascadeOnDelete();
             $table->enum('file_type', ['image', 'pdf', 'doc', 'other']);
             $table->string('extension', 10)->nullable();
             $table->string('path', 500);
-            $table->string('mime_type', 100)->comment('لتسهيل التعامل الأمني');
+            $table->string('mime_type', 100)->comment('To facilitate security dealings');
             $table->foreignId('created_by')->constrained('users');
             $table->foreignId('updated_by')->nullable()->constrained('users');
             $table->foreignId('deleted_by')->nullable()->constrained('users');
@@ -25,7 +24,7 @@ return new class extends Migration
             $table->softDeletes();
         });
     }
-
+    
     /**
      * Reverse the migrations.
      */

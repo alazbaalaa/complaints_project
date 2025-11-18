@@ -13,7 +13,6 @@ return new class extends Migration
     {
         Schema::create('complaint_types', function (Blueprint $table) {
             $table->id();
-            $table->uuid()->unique();
             $table->string('name');
             $table->text('description')->nullable();
             $table->timestamps();

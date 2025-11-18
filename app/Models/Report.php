@@ -2,15 +2,15 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
+use App\Models\User;
+use App\Models\GovernmentAgency;
+
 class Report extends Model
 {
-    use HasFactory, HasUuids;
-
-    protected $table = 'reports';
+    use HasFactory;
 
     protected $fillable = [
         'government_agency_id',
@@ -22,9 +22,11 @@ class Report extends Model
         'generated_by',
     ];
 
-    /*
-       *** Relations ***
-    */
+    protected $casts = [
+        'metadata' => 'array',
+        'date' => 'date'
+    ];
+
     public function governmentAgency()
     {
         return $this->belongsTo(GovernmentAgency::class);

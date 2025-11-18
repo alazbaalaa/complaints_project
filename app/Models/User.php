@@ -2,21 +2,27 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Sanctum\HasApiTokens;
+use Spatie\Permission\Traits\HasRoles; // ← مهم جداً
+
+use App\Models\OtpCode;
+use App\Models\Complaint;
+use App\Models\ComplaintHistory;
+use App\Models\Notification;
+use App\Models\Address;
+use App\Models\GovernmentAgency;
 
 class User extends Authenticatable
 {
-    /** @use HasFactory<\Database\Factories\UserFactory> */
-    use HasFactory, Notifiable;
+    use HasApiTokens, HasFactory, Notifiable, HasRoles;
 
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var list<string>
-     */
+    protected $primaryKey = 'id';
+    public $incrementing = true;
+    protected $keyType = 'int';
+
     protected $fillable = [
         'first_name',
         'middle_name',
@@ -30,33 +36,23 @@ class User extends Authenticatable
         'password',
     ];
 
-    /**
-     * The attributes that should be hidden for serialization.
-     *
-     * @var list<string>
-     */
     protected $hidden = [
         'password',
         'remember_token',
     ];
 
-    /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
-    protected function casts(): array
-    {
-        return [
-            'email_verified_at' => 'datetime',
-            'password' => 'hashed',
-        ];
-    }
+    protected $casts = [
+        'last_login_at'     => 'datetime',
+        'email_verified_at' => 'datetime',
+        'is_active'         => 'boolean',
+    ];
 
     /*
-        *** Relations ***
-     */
-    public function government_agency()
+    |--------------------------------------------------------------------------
+    | Relationships
+    |--------------------------------------------------------------------------
+    */
+    public function governmentAgency()
     {
         return $this->belongsTo(GovernmentAgency::class);
     }
@@ -70,41 +66,31 @@ class User extends Authenticatable
     {
         return $this->hasMany(Complaint::class);
     }
+
     public function assignedComplaints()
     {
         return $this->hasMany(Complaint::class, 'assigned_to');
     }
+
     public function lockedComplaints()
     {
         return $this->hasMany(Complaint::class, 'locked_by');
     }
-    public function notifications()
-    {
-        return $this->hasMany(Notification::class);
-    }
+
     public function complaintHistories()
     {
         return $this->hasMany(ComplaintHistory::class, 'performed_by');
     }
 
+    public function notifications()
+    {
+        return $this->hasMany(Notification::class, 'user_id');
+    }
+
     public function addresses()
     {
-        return $this->hasMany(Address::class);
+        return $this->belongsToMany(Address::class, 'user_addresses')
+            ->withPivot(['is_primary', 'relationship_type'])
+            ->withTimestamps();
     }
-
-    public function generatedReports()
-    {
-        return $this->hasMany(Report::class, 'generated_by');
-    }
-
-    public function createdMedia()
-    {
-        return $this->hasMany(Media::class, 'created_by');
-    }
-
-    public function createdAddresses()
-    {
-        return $this->hasMany(Address::class, 'created_by');
-    }
-
 }

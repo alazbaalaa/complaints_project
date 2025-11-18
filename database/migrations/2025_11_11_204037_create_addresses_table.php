@@ -13,7 +13,6 @@ return new class extends Migration
     {
         Schema::create('addresses', function (Blueprint $table) {
             $table->id();
-            $table->uuid()->unique();
             $table->string('city')->nullable();
             $table->string('area')->nullable();
             $table->string('street')->nullable();

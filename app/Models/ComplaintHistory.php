@@ -5,11 +5,14 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
+use App\Models\User;
+use App\Models\Complaint;
+
 class ComplaintHistory extends Model
 {
     use HasFactory;
 
-    protected $table = 'complaint_histories';
+    public $timestamps = false;
 
     protected $fillable = [
         'action',
@@ -18,11 +21,8 @@ class ComplaintHistory extends Model
         'note',
         'complaint_id',
         'performed_by',
+        'created_at'
     ];
-
-    /*
-       *** Relations ***
-    */
 
     public function complaint()
     {

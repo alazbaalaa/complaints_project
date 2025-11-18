@@ -2,16 +2,16 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
+use App\Models\User;
+use App\Models\GovernmentAgency;
+
 class Address extends Model
 {
-    use HasFactory, HasUuids, SoftDeletes;
-
-    protected $table = 'addresses';
+    use HasFactory, SoftDeletes;
 
     protected $fillable = [
         'city',
@@ -26,14 +26,18 @@ class Address extends Model
         'deleted_by',
     ];
 
-    /*
-       *** Relations ***
-    */
-
-    public function government_agency()
+    public function governmentAgency()
     {
-        return $this->hasOne(GovernmentAgency::class);
+        return $this->hasOne(GovernmentAgency::class, 'address_id');
     }
+
+    public function users()
+    {
+        return $this->belongsToMany(User::class, 'user_addresses')
+            ->withPivot(['is_primary', 'relationship_type'])
+            ->withTimestamps();
+    }
+
     public function createdBy()
     {
         return $this->belongsTo(User::class, 'created_by');
@@ -47,10 +51,5 @@ class Address extends Model
     public function deletedBy()
     {
         return $this->belongsTo(User::class, 'deleted_by');
-    }
-
-    public function users()
-    {
-        return $this->hasMany(User::class);
     }
 }

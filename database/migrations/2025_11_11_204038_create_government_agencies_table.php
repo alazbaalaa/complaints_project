@@ -13,7 +13,6 @@ return new class extends Migration
     {
         Schema::create('government_agencies', function (Blueprint $table) {
             $table->id();
-            $table->uuid()->unique();
             $table->string('code')->nullable();//specific code for communication and search
             $table->string('agency_name');
             $table->string('email')->nullable();
