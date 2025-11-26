@@ -6,24 +6,28 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('complaint_types', function (Blueprint $table) {
             $table->id();
-            $table->string('name');
-            $table->text('description')->nullable();
+            
+            // نوع الشكوى مرتبط بجهة حكومية
+            $table->foreignId('government_agency_id')
+                ->constrained('government_agencies')
+                ->cascadeOnDelete();
+
+            $table->string('name'); // مثل: "نظافة"، "صرف صحي"
+            
+            //  "أخرى" نسمح بها هنا
+            $table->boolean('is_other_option')->default(false);
+
             $table->timestamps();
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('complaint_types');
     }
 };
+

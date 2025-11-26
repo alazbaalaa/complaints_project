@@ -10,13 +10,13 @@ class PreventConcurrentProcessingMiddleware
 {
     public function handle(Request $request, Closure $next)
     {
-        $uuid = $request->route('uuid');
+        $complaintId = $request->route('complaintId'); // ← اسم الباراميتر الجديد
 
-        if (!$uuid) {
+        if (!$complaintId) {
             return $next($request);
         }
 
-        $complaint = Complaint::where('uuid', $uuid)->first();
+        $complaint = Complaint::find($complaintId);
 
         if (!$complaint) {
             return response()->json(['message' => 'Complaint not found'], 404);
@@ -32,7 +32,6 @@ class PreventConcurrentProcessingMiddleware
         // إذا لم تكن مقفولة → قم بقفلها الآن
         if (!$complaint->locked_by) {
             $complaint->locked_by = $request->user()->id;
-
             $complaint->save();
         }
 

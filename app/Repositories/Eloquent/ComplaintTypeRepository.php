@@ -1,4 +1,5 @@
-<?php
+
+<!-- 
 
 namespace App\Repositories\Eloquent;
 
@@ -11,4 +12,4 @@ class ComplaintTypeRepository implements ComplaintTypeRepositoryInterface
     {
         return ComplaintType::all();
     }
-}
+} -->

@@ -14,7 +14,7 @@ class UpdateStatusRequest extends FormRequest
     public function rules()
     {
         return [
-            'status' => 'required|in:new,in_progress,done,rejected'
+            'status' => 'required|in:in_progress,done,rejected'
         ];
     }
 }

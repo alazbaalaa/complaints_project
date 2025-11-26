@@ -4,24 +4,36 @@ namespace App\Repositories\Eloquent;
 
 use App\Models\Complaint;
 use App\Repositories\Interfaces\ComplaintRepositoryInterface;
+use app\Services\ComplaintService;
 
 class ComplaintRepository implements ComplaintRepositoryInterface
 {
+    
+    // public function findById($id)
+    // {
+    //     return Complaint::where('reference_code', $id) // keep possible fallback 
+    //         ->orWhere('id', $id) // in case older versions used uuid
+    //         ->with(['media', 'histories', 'complaintType', 'governmentAgency', 'user'])
+    //         ->first();
+    // }
+
     public function create(array $data)
     {
         return Complaint::create($data);
     }
 
-    public function findByUuid($uuid)
+    // هذه الدالة الصحيحة الوحيدة
+    public function findById($id)
     {
-        return Complaint::where('uuid', $uuid)
-            ->with(['media', 'histories', 'complaintType', 'governmentAgency'])
-            ->first();
+        return Complaint::with(['media', 'histories', 'complaintType', 'governmentAgency', 'user'])
+            ->find($id);
     }
 
     public function findByUser($userId)
     {
-        return Complaint::where('user_id', $userId)->get();
+        return Complaint::where('user_id', $userId)
+                        ->orderByDesc('created_at')
+                        ->get();
     }
 
     public function updateStatus($id, $status)
@@ -37,5 +49,10 @@ class ComplaintRepository implements ComplaintRepositoryInterface
     public function unlock($id)
     {
         return Complaint::where('id', $id)->update(['locked_by' => null]);
+    }
+
+    public function assign($id, $assignedTo)
+    {
+        return Complaint::where('id', $id)->update(['assigned_to' => $assignedTo]);
     }
 }

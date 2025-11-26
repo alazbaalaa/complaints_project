@@ -5,10 +5,6 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
-use App\Models\User;
-use App\Models\Address;
-use App\Models\Complaint;
-
 class GovernmentAgency extends Model
 {
     use HasFactory;
@@ -31,6 +27,11 @@ class GovernmentAgency extends Model
     public function address()
     {
         return $this->belongsTo(Address::class);
+    }
+
+    public function complaintTypes()
+    {
+        return $this->hasMany(ComplaintType::class, 'government_agency_id');
     }
 
     public function complaints()

@@ -2,9 +2,13 @@
 
 namespace App\Services;
 
+use App\Models\Complaint;
+use App\Models\GovernmentAgency;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use App\Repositories\Interfaces\ComplaintRepositoryInterface;
 use App\Repositories\Interfaces\ComplaintHistoryRepositoryInterface;
-use Illuminate\Support\Str;
+
 
 class ComplaintService
 {
@@ -19,18 +23,19 @@ class ComplaintService
     }
 
     /*
-     //
-      Create complaint
-     
-    */
+     | Create complaint
+     | (لا ننشئ UUID هنا حسب طلبك)
+     */
     public function create(array $data)
     {
-        $data['reference_code'] = strtoupper(Str::random(10));
-        $data['uuid'] = Str::uuid();
+        // ensure reference_code exists (migration requires it)
+        if (empty($data['reference_code'])) {
+            $data['reference_code'] = strtoupper(Str::random(10));
+        }
 
         $complaint = $this->complaints->create($data);
 
-        // history
+        // record history
         $this->history->create([
             'complaint_id' => $complaint->id,
             'action' => 'created',
@@ -44,30 +49,30 @@ class ComplaintService
     }
 
     /*
-     
-      List complaints of user
-     
-    */
+     | List complaints of user
+     */
     public function getMyComplaints($userId)
     {
         return $this->complaints->findByUser($userId);
     }
 
     /*
-     
-      Complaint details
-     
-    */
-    public function findByUuid($uuid)
+     | Complaint details
+     */
+    public function findById($id)
     {
-        return $this->complaints->findByUuid($uuid);
+        return $this->complaints->findById($id);
     }
 
+    // public function findByUuid($id)
+    // {
+    //     // keep method for backward compatibility if used elsewhere
+    //     return $this->complaints->findByUuid($id);
+    // }
+
     /*
-     
-      Update status
-     
-    */
+     | Update status
+     */
     public function updateStatus($complaintId, $status, $performedBy)
     {
         $this->complaints->updateStatus($complaintId, $status);
@@ -77,6 +82,23 @@ class ComplaintService
             'action' => "status_changed",
             'old_value' => '',
             'new_value' => $status,
+            'performed_by' => $performedBy,
+            'created_at' => now(),
+        ]);
+    }
+
+    /*
+     | Assign complaint to employee
+     */
+    public function assign($complaintId, $assigneeId, $performedBy)
+    {
+        $this->complaints->assign($complaintId, $assigneeId);
+
+        $this->history->create([
+            'complaint_id' => $complaintId,
+            'action' => "assigned",
+            'old_value' => '',
+            'new_value' => $assigneeId,
             'performed_by' => $performedBy,
             'created_at' => now(),
         ]);

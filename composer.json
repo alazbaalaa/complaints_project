@@ -5,10 +5,15 @@
     "description": "The skeleton application for the Laravel framework.",
     "keywords": ["laravel", "framework"],
     "license": "MIT",
+    "repositories": [
+    {
+        "type": "path",
+        "url": "packages/ahmadvoid/simple-aop"
+    }],
 
     "require": {
         "php": "^8.2",
-        "ahmadvoid/simple-aop": "dev-main",
+        "ahmadvoid/simple-aop": "@dev",
         "laravel/framework": "^12.0",
         "laravel/sanctum": "^4.2",
         "laravel/telescope": "^5.15",

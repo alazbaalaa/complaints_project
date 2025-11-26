@@ -18,6 +18,8 @@ class RolesSeeder extends Seeder
         Role::firstOrCreate(['name' => 'citizen', 'guard_name' => 'web']);
         Role::firstOrCreate(['name' => 'employee', 'guard_name' => 'web']);
         Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
+        Role::firstOrCreate(['name' => 'super_admin', 'guard_name' => 'web']);
+
     }
 }
 

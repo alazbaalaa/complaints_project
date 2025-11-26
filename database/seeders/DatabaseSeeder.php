@@ -9,74 +9,65 @@ use App\Models\ComplaintType;
 
 class DatabaseSeeder extends Seeder
 {
-    /**
-     * Seed the application's database.
-     */
     public function run(): void
     {
-
-        // Roles  (citizen – employee – admin)
+        // Roles seeder - تأكد أنه موجود
         $this->call(RolesSeeder::class);
 
-        // Insert a test agency
-        GovernmentAgency::create([
-        'agency_name' => 'Municipality',
-        'code'        => 'MUNI-001',
-        'email'       => 'municipality@example.com',
-        'phone'       => '0999999999',
-        'description' => 'Default test government agency',
-        'is_active'   => true,
-        'address_id'  => null, // أو رقم عنوان إذا تريد
+        // Create a test agency
+        $agency = GovernmentAgency::create([
+            'agency_name' => 'Municipality',
+            'code'        => 'MUNI-001',
+            'email'       => 'municipality@example.com',
+            'phone'       => '0999999999',
+            'description' => 'Default test government agency',
+            'is_active'   => true,
+            'address_id'  => null,
         ]);
 
-        // Test User
-        User::create([
-        'first_name' => 'Test',
-        'last_name'  => 'User',
-        'email'      => 'test@example.com',
-        'password'   => bcrypt('password'),
-        'is_active'  => true,
+
+        ComplaintType::create([
+    'government_agency_id' => 1,
+    'name' => 'Other',
+    'is_other_option' => true,
         ]);
 
-        // // 2) Create Government Agencies
-        // $agency1 = GovernmentAgency::create(['name' => 'Municipality']);
-        // $agency2 = GovernmentAgency::create(['name' => 'Electricity Company']);
-        // $agency3 = GovernmentAgency::create(['name' => 'Water Department']);
 
-        // // 3) Create Complaint Types
-        // ComplaintType::create(['name' => 'Road Damage']);
-        // ComplaintType::create(['name' => 'Electricity Outage']);
-        // ComplaintType::create(['name' => 'Water Leakage']);
+        // create some complaint types for that agency
+        ComplaintType::create(['government_agency_id' => $agency->id, 'name' => 'Road Damage']);
+        ComplaintType::create(['government_agency_id' => $agency->id, 'name' => 'Electricity Outage']);
+        ComplaintType::create(['government_agency_id' => $agency->id, 'name' => 'Water Leakage']);
+        ComplaintType::create(['government_agency_id' => $agency->id, 'name' => 'Other', 'is_other_option' => true]);
 
-        // // 4) Create Admin User
-        // $admin = User::create([
-        //     'first_name' => 'Test',
-        //     'last_name'  => 'Admin',
-        //     'email'      => 'admin@example.com',
-        //     'password'   => bcrypt('password'),
-        //     'is_active'  => true,
-        // ]);
-        // $admin->assignRole('admin');
+        // Test user (citizen)
+        $user = User::create([
+            'first_name' => 'Test',
+            'last_name'  => 'User',
+            'email'      => 'test@example.com',
+            'password'   => bcrypt('password'),
+            'is_active'  => true,
+        ]);
+        $user->assignRole('citizen');
 
-        // // 5) Create Employee User
-        // $employee = User::create([
-        //     'first_name' => 'Employee',
-        //     'last_name'  => 'One',
-        //     'email'      => 'employee@example.com',
-        //     'password'   => bcrypt('password'),
-        //     'is_active'  => true,
-        //     'government_agency_id' => $agency1->id, // تابع للبلدية
-        // ]);
-        // $employee->assignRole('employee');
+        // Admin user
+        $admin = User::create([
+            'first_name' => 'Admin',
+            'last_name'  => 'User',
+            'email'      => 'admin@example.com',
+            'password'   => bcrypt('password'),
+            'is_active'  => true,
+        ]);
+        $admin->assignRole('admin');
 
-        // // 6) Optional: Default Citizen
-        // $citizen = User::create([
-        //     'first_name' => 'Citizen',
-        //     'last_name'  => 'Test',
-        //     'email'      => 'citizen@example.com',
-        //     'password'   => bcrypt('password'),
-        //     'is_active'  => true,
-        // ]);
-        // $citizen->assignRole('citizen');
+        // Employee
+        $employee = User::create([
+            'first_name' => 'Employee',
+            'last_name'  => 'One',
+            'email'      => 'employee@example.com',
+            'password'   => bcrypt('password'),
+            'is_active'  => true,
+            'government_agency_id' => $agency->id,
+        ]);
+        $employee->assignRole('employee');
     }
 }

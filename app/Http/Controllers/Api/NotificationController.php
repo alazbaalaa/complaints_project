@@ -16,17 +16,25 @@ class NotificationController extends Controller
         $this->notify = $notify;
     }
 
-    // GET /api/notifications
     public function index(Request $request)
-    {
-        $list = $this->notify->getForUser($request->user()->id);
-        return ApiResponse::success($list, 'Notifications retrieved');
+{
+    return response()->json(
+        $this->notify->getForUser($request->user()->id)
+    );
+}
+
+    public function markRead(Request $request, $id)
+{
+    $notification = \App\Models\Notification::find($id);
+
+    if (!$notification || $notification->user_id != $request->user()->id) {
+        return response()->json(['message' => 'Not found'], 404);
     }
 
-    // POST /api/notifications/{id}/read
-    public function markRead(Request $request, $id)
-    {
-        $this->notify->markAsRead($id);
-        return ApiResponse::success(null, 'Marked read');
-    }
+    $this->notify->markAsRead($id);
+    return response()->json(['message' => 'Marked read']);
 }
+}
+
+
+

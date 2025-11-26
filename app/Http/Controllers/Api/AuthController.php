@@ -49,3 +49,4 @@ class AuthController extends Controller
         return ApiResponse::success('Logged out');
     }
 }
+

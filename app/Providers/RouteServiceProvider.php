@@ -39,8 +39,10 @@ class RouteServiceProvider extends ServiceProvider
 
             // API routes
             Route::middleware('api')
+            ->middleware('aspect') // passing requests in aspect
                 ->prefix('api')
                 ->group(base_path('routes/api.php'));
+                
 
             // Web routes
             Route::middleware('web')

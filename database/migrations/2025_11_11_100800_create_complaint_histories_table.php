@@ -6,26 +6,20 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('complaint_histories', function (Blueprint $table) {
             $table->id();
-            $table->text('action');
-            $table->string('old_value');
-            $table->string('new_value');
+            $table->string('action');
+            $table->text('old_value')->nullable();
+            $table->text('new_value')->nullable();
             $table->text('note')->nullable();
             $table->foreignId('complaint_id')->constrained('complaints')->cascadeOnDelete();
-            $table->foreignId('performed_by')->constrained('users')->cascadeOnDelete();
-            $table->timestamp('created_at');
+            $table->foreignId('performed_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamp('created_at')->useCurrent();
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('complaint_histories');

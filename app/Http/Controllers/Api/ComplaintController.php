@@ -4,12 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use App\Models\GovernmentAgency;
+use App\Models\ComplaintType;
 use App\Services\ComplaintService;
 use App\Services\MediaService;
-use App\Http\Responses\ApiResponse;
-use App\Http\Requests\Citizen\CreateComplaintRequest;
-use App\Http\Requests\Citizen\AdditionalInfoRequest;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\DB;
 
 class ComplaintController extends Controller
@@ -23,59 +22,122 @@ class ComplaintController extends Controller
         $this->mediaService = $mediaService;
     }
 
-    // GET /api/my-complaints
     public function index(Request $request)
     {
-        $user = $request->user();
-        $data = $this->complaintService->getMyComplaints($user->id);
-        return ApiResponse::success($data, 'My complaints retrieved');
+        return response()->json(
+            $this->complaintService->getMyComplaints($request->user()->id)
+        );
     }
 
-    // POST /api/complaints
-    public function store(CreateComplaintRequest $request)
+    public function store(Request $request)
     {
-        $data = $request->validated();
-        $data['user_id'] = $request->user()->id;
-        $data['priority'] = $data['priority'] ?? 'MEDIUM';
+        $v = Validator::make($request->all(), [
+            'agency_id'            => 'required|integer|exists:government_agencies,id',
+            'complaint_type'       => 'required|string',
+            'other_complaint_type' => 'nullable|string',
+            'description'          => 'required|string',
+            'latitude'             => 'required|string',
+            'longitude'            => 'required|string',
+            'files.*'              => 'nullable|file|max:10240'
+        ]);
 
-        // migration fields
-        $data['reference_code'] = strtoupper(Str::random(10));
-        $data['assigned_to'] = null;
-        $data['updated_by'] = $request->user()->id;
+        if ($v->fails()) {
+            return response()->json(['errors' => $v->errors()], 422);
+        }
 
-        $complaint = $this->complaintService->create($data);
+        $data = $v->validated();
 
+        // 1) جلب الجهة
+        $agency = GovernmentAgency::find($data['agency_id']);
+
+        if (!$agency) {
+            return response()->json(['message' => 'Agency not found'], 404);
+        }
+
+        // 2) تحديد نوع الشكوى
+        if ($data['complaint_type'] !== 'other') {
+
+            $complaintType = ComplaintType::where('government_agency_id', $agency->id)
+                                           ->where('name', $data['complaint_type'])
+                                           ->first();
+
+            if (!$complaintType) {
+                return response()->json(['message' => 'Complaint type invalid'], 422);
+            }
+
+        } else {
+
+            if (!$data['other_complaint_type']) {
+                return response()->json(['message' => 'other_complaint_type is required'], 422);
+            }
+
+            $complaintType = ComplaintType::create([
+                'government_agency_id' => $agency->id,
+                'name'                 => $data['other_complaint_type'],
+                'is_other_option'      => true
+            ]);
+        }
+
+        // 3) بيانات الشكوى الأساسية
+        $payload = [
+            'user_id'             => $request->user()->id,
+            'government_agency_id'=> $agency->id,
+            'complaint_type_id'   => $complaintType->id,
+            'description'         => $data['description'],
+            'latitude'            => $data['latitude'],
+            'longitude'           => $data['longitude'],
+            'reference_code'      => strtoupper(uniqid()),
+            'status'              => 'new'
+        ];
+
+        // 4) إنشاء الشكوى
+        $complaint = $this->complaintService->create($payload);
+
+        // 5) رفع الملفات
         if ($request->hasFile('files')) {
             foreach ($request->file('files') as $file) {
-                $this->mediaService->upload($complaint->id, $file, $request->user()->id);
+                $this->mediaService->upload(
+                    $complaint->id,
+                    $file,
+                    $request->user()->id
+                );
             }
         }
 
-        return ApiResponse::created('Complaint created successfully', $complaint);
+        return response()->json([
+            'message'   => 'Complaint created successfully',
+            'complaint' => $complaint
+        ], 201);
     }
 
-    // GET /api/complaints/{uuid}
-    public function show($uuid)
+    public function show($id)
     {
-        $complaint = $this->complaintService->findByUuid($uuid);
-        if (!$complaint) return ApiResponse::notFound('Complaint not found');
-        return ApiResponse::success($complaint, 'Complaint retrieved');
+        $complaint = $this->complaintService->findById($id);
+        return $complaint 
+            ? response()->json($complaint)
+            : response()->json(['message' => 'Not found'], 404);
     }
 
-    // POST /api/complaints/{uuid}/additional-info
-    public function submitAdditionalInfo(AdditionalInfoRequest $request, $uuid)
+    public function submitAdditionalInfo(Request $request, $id)
     {
-        $complaint = $this->complaintService->findByUuid($uuid);
-        if (!$complaint) return ApiResponse::notFound('Complaint not found');
+        $v = Validator::make($request->all(), [
+            'message' => 'required|string',
+            'files.*' => 'nullable|file|max:10240'
+        ]);
+
+        if ($v->fails()) {
+            return response()->json(['errors'=>$v->errors()],422);
+        }
+
+        $complaint = $this->complaintService->findById($id);
+        if (!$complaint) return response()->json(['message'=>'Not found'],404);
 
         DB::table('complaint_histories')->insert([
             'complaint_id' => $complaint->id,
-            'action' => 'citizen_additional_info',
-            'old_value' => null,
-            'new_value' => $request->input('message'),
-            'note' => 'Citizen provided additional info',
+            'action'       => 'citizen_additional_info',
+            'new_value'    => $request->message,
             'performed_by' => $request->user()->id,
-            'created_at' => now()
+            'created_at'   => now()
         ]);
 
         if ($request->hasFile('files')) {
@@ -84,6 +146,193 @@ class ComplaintController extends Controller
             }
         }
 
-        return ApiResponse::success(null, 'Additional info submitted');
+        return response()->json(['message'=>'Additional info submitted']);
+    }
+
+    public function listComplaintTypes($agencyId)
+    {
+        $types = ComplaintType::where('government_agency_id', $agencyId)->get();
+
+        return response()->json([
+            'message' => 'Types loaded',
+            'data'    => $types
+        ]);
     }
 }
+
+// namespace App\Http\Controllers\Api;
+
+// use App\Http\Controllers\Controller;
+// use Illuminate\Http\Request;
+// use App\Models\GovernmentAgency;
+// use App\Models\ComplaintType;
+// use App\Services\ComplaintService;
+// use App\Services\MediaService;
+// use Illuminate\Support\Facades\Validator;
+// use Illuminate\Support\Facades\DB;
+
+// class ComplaintController extends Controller
+// {
+//     protected $complaintService;
+//     protected $mediaService;
+
+//     public function __construct(ComplaintService $complaintService, MediaService $mediaService)
+//     {
+//         $this->complaintService = $complaintService;
+//         $this->mediaService = $mediaService;
+//     }
+    
+//     /**
+//      * المواطن يشاهد قائمة شكاويه
+//      */
+//     public function index(Request $request)
+//     {
+//         $user = $request->user();
+//         return response()->json(
+//             $this->complaintService->getMyComplaints($user->id)
+//         );
+//     }
+
+//     /**
+//      * إنشاء شكوى جديدة (فلو المواطن)
+//      */
+//     public function store(Request $request)
+//     {
+//         $v = Validator::make($request->all(), [
+//             'agency_id'            => 'required|integer|exists:government_agencies,id',
+//             'complaint_type'       => 'required|string',
+//             'other_complaint_type' => 'nullable|string',
+//             'description'          => 'required|string',
+//             'latitude'             => 'required|string',
+//             'longitude'            => 'required|string',
+//             'files.*'              => 'nullable|file|max:10240'
+//         ]);
+
+//         if ($v->fails()) {
+//             return response()->json(['errors' => $v->errors()], 422);
+//         }
+
+//         $data = $v->validated();
+
+//         // 1) نحصل على الجهة عبر الاسم
+//         $agency = GovernmentAgency::find($request->agency_id);//GovernmentAgency::where('name', $data['agency_name'])->first();
+
+//         if (!$agency) {
+//             return response()->json(['message' => 'Agency not found'], 404);
+//         }
+
+//         // 2) تحديد نوع الشكوى
+        
+//         $complaintType = null;
+
+//         if ($data['complaint_type'] !== 'other') {
+//             // تحقق من النوع داخل قاعدة البيانات
+//             $complaintType = ComplaintType::where('government_agency_id', $agency->id)
+//                                            ->where('name', $data['complaint_type'])
+//                                            ->first();
+
+//             if (!$complaintType) {
+//                 return response()->json(['message' => 'Complaint type invalid'], 422);
+//             }
+
+//         } else {
+//             // إنشاء نوع جديد لأن المواطن اختار أخرى 
+//             if (!$data['other_complaint_type']) {
+//                 return response()->json(['message' => 'other_complaint_type is required'], 422);
+//             }
+
+//             $complaintType = ComplaintType::create([
+//                 'government_agency_id' => $agency->id,
+//                 'name'                 => $data['other_complaint_type'],
+//                 'is_other_option'      => true
+//             ]);
+//         }
+
+//         // 3) بناء بيانات الشكوى الأساسية
+//         $payload = [
+//             'user_id'             => $request->user()->id,
+//             'government_agency_id'=> $agency->id,
+//             'complaint_type_id'   => $complaintType->id,
+//             'description'         => $data['description'],
+//             'latitude'            => $data['latitude'],
+//             'longitude'           => $data['longitude'],
+//             'reference_code'      => strtoupper(uniqid()),
+//             'status'              => 'new'
+//         ];
+
+//         // 4) إنشاء الشكوى
+//         $complaint = $this->complaintService->create($payload);
+
+//         // 5) رفع الملفات
+//         if ($request->hasFile('files')) {
+//             foreach ($request->file('files') as $file) {
+//                 $this->mediaService->upload(
+//                     $complaint->id,
+//                     $file,
+//                     $request->user()->id
+//                 );
+//             }
+//         }
+
+//         return response()->json([
+//             'message'   => 'Complaint created successfully',
+//             'complaint' => $complaint
+//         ], 201);
+//     }
+
+//     /**
+//      * عرض شكوى واحدة عبر UUID
+//      */
+//     public function show($uuid)
+//     {
+//         $complaint = $this->complaintService->findByUuid($uuid);
+
+//         if (!$complaint) {
+//             return response()->json(['message' => 'Not found'], 404);
+//         }
+
+//         return response()->json($complaint);
+//     }
+
+//     /**
+//      * المواطن يرسل معلومات إضافية
+//      */
+//     public function submitAdditionalInfo(Request $request, $uuid)
+//     {
+//         $v = Validator::make($request->all(), [
+//             'message' => 'required|string',
+//             'files.*' => 'nullable|file|max:10240'
+//         ]);
+
+//         if ($v->fails()) {
+//             return response()->json(['errors'=>$v->errors()],422);
+//         }
+
+//         $complaint = $this->complaintService->findByUuid($uuid);
+//         if (!$complaint) return response()->json(['message'=>'Not found'],404);
+
+//         DB::table('complaint_histories')->insert([
+//             'complaint_id' => $complaint->id,
+//             'action'       => 'citizen_additional_info',
+//             'new_value'    => $request->message,
+//             'performed_by' => $request->user()->id,
+//             'created_at'   => now()
+//         ]);
+
+//         if ($request->hasFile('files')) {
+//             foreach ($request->file('files') as $file) {
+//                 $this->mediaService->upload($complaint->id, $file, $request->user()->id);
+//             }
+//         }
+
+//         return response()->json(['message'=>'Additional info submitted']);
+//     }
+    
+//     public function listComplaintTypes($agencyId)
+//     {
+//     $types = ComplaintType::where('agency_id', $agencyId)->get();
+
+//     return ApiResponse::success('Types loaded', $types);
+//     }
+
+// }

@@ -6,25 +6,21 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
-        Schema::create('otp_codes', function (Blueprint $table) {
+        Schema::create('user_addresses', function (Blueprint $table) {
             $table->id();
-            $table->string('code');
-            $table->timestamp('expires_at');
+            $table->boolean('is_primary')->default(true);
+            $table->enum('relationship_type', ['owner', 'resident', 'relative', 'other'])->comment('مالك، مقيم، قريب، آخر');
             $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
+            $table->foreignId('address_id')->constrained('addresses')->cascadeOnDelete();
+
             $table->timestamps();
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
-        Schema::dropIfExists('otps');
+        Schema::dropIfExists('user_addresses');
     }
 };

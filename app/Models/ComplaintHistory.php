@@ -5,9 +5,6 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
-use App\Models\User;
-use App\Models\Complaint;
-
 class ComplaintHistory extends Model
 {
     use HasFactory;
@@ -21,7 +18,7 @@ class ComplaintHistory extends Model
         'note',
         'complaint_id',
         'performed_by',
-        'created_at'
+        'created_at',
     ];
 
     public function complaint()
@@ -29,7 +26,7 @@ class ComplaintHistory extends Model
         return $this->belongsTo(Complaint::class);
     }
 
-    public function performedBy()
+    public function user()
     {
         return $this->belongsTo(User::class, 'performed_by');
     }

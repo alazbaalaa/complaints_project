@@ -5,40 +5,27 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
-use App\Models\User;
-use App\Models\ComplaintType;
-use App\Models\GovernmentAgency;
-use App\Models\Media;
-use App\Models\Notification;
-use App\Models\ComplaintHistory;
-
 class Complaint extends Model
 {
     use HasFactory;
 
-    protected $table = 'complaints';
-
     protected $fillable = [
         'reference_code',
-        'title',
         'description',
-        'priority',
+        'latitude',
+        'longitude',
         'status',
         'locked_by',
-        //'complaint_type_id',
-        //'government_agency_id',
-        'user_id',
         'assigned_to',
+        'user_id',
+        'complaint_type_id',
+        'government_agency_id',
+        'other_complaint_type',
     ];
 
-    public function user()
+    public function citizen()
     {
-        return $this->belongsTo(User::class);
-    }
-
-    public function assignedTo()
-    {
-        return $this->belongsTo(User::class, 'assigned_to');
+        return $this->belongsTo(User::class, 'user_id');
     }
 
     public function lockedBy()
@@ -46,14 +33,19 @@ class Complaint extends Model
         return $this->belongsTo(User::class, 'locked_by');
     }
 
-    public function complaintType()
+    public function assignedTo()
     {
-        return $this->belongsTo(ComplaintType::class);
+        return $this->belongsTo(User::class, 'assigned_to');
     }
 
-    public function governmentAgency()
+    public function type()
     {
-        return $this->belongsTo(GovernmentAgency::class);
+        return $this->belongsTo(ComplaintType::class, 'complaint_type_id');
+    }
+
+    public function agency()
+    {
+        return $this->belongsTo(GovernmentAgency::class, 'government_agency_id');
     }
 
     public function media()
@@ -61,13 +53,28 @@ class Complaint extends Model
         return $this->hasMany(Media::class);
     }
 
-    public function notifications()
-    {
-        return $this->morphMany(Notification::class, 'notifiable');
-    }
-
     public function histories()
     {
         return $this->hasMany(ComplaintHistory::class);
     }
+
+    public function complaintType()
+   {
+        return $this->belongsTo(ComplaintType::class, 'complaint_type_id');
+   }
+
+
+   public function governmentAgency()
+    {
+        return $this->belongsTo(GovernmentAgency::class, 'government_agency_id'); 
+    }
+
+
+    public function user()
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
 }
+
+

@@ -17,16 +17,32 @@ class MediaService
 
     public function upload($complaintId, $file, $createdBy)
     {
-        $filename = Str::uuid() . '.' . $file->getClientOriginalExtension();
-        $path = $file->storeAs("complaints/$complaintId", $filename, 'public');
+        // استخراج الامتداد الحقيقي
+        $extension = strtolower($file->getClientOriginalExtension()); // png, jpg...
 
+        // استخراج MIME الحقيقي example: image/png
+        $mimeType = $file->getMimeType();
+
+        // استخراج النوع الأساسي للملف: image / video / application
+        $type = explode('/', $mimeType)[0];
+
+        // إنشاء اسم فريد للملف
+        $filename = Str::uuid() . '.' . $extension;
+
+        // المسار داخل التخزين
+        $filePath = "complaints/{$complaintId}/{$filename}";
+
+        // تخزين الملف داخل public storage
+        $file->storeAs("public/complaints/{$complaintId}", $filename);
+
+        // حفظ بالسجل
         return $this->media->create([
             'complaint_id' => $complaintId,
-            'file_type' => $file->getClientOriginalExtension(),
-            'extension' => $file->getClientOriginalExtension(),
-            'path' => $path,
-            'mime_type' => $file->getMimeType(),
-            'created_by' => $createdBy
+            'file_type'    => $type,       // image / video / application
+            'extension'    => $extension,
+            'path'         => $filePath,
+            'mime_type'    => $mimeType,
+            'created_by'   => $createdBy,
         ]);
     }
 
@@ -35,3 +51,4 @@ class MediaService
         return $this->media->findByComplaint($complaintId);
     }
 }
+

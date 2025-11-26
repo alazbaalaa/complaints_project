@@ -1,89 +1,128 @@
 <?php
 
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-
-use App\Http\Controllers\Api\RegistrationController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\AdminController;
 use App\Http\Controllers\Api\ComplaintController;
 use App\Http\Controllers\Api\EmployeeController;
-use App\Http\Controllers\Api\AdminController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\MediaController;
-
+use App\Http\Controllers\Api\RegistrationController;
+use App\Http\Controllers\Api\ComplaintTypeController;
 
 /*
-// USER (DEFAULT)
+|--------------------------------------------------------------------------
+| AUTH (OTP + LOGIN)
+|--------------------------------------------------------------------------
 */
-Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
-    return $request->user();
+Route::get('alaa', function () {
+    return view('welcome');
 });
 
+Route::prefix('auth')->group(function () {
 
-/*
-// PUBLIC ROUTES
-*/
+    // إرسال رمز OTP
+    Route::post('/send-otp', [RegistrationController::class, 'sendOtp']);
 
-// Step 1: Send OTP
-Route::post('auth/send-otp', [RegistrationController::class, 'sendOtp']);
+    // التحقق من OTP + إكمال التسجيل
+    Route::post('/verify-otp', [RegistrationController::class, 'verifyOtpAndRegister']);
 
-// Step 2: Verify & Register
-Route::post('auth/verify-register', [RegistrationController::class, 'verifyOtpAndRegister']);
+    // تسجيل الدخول
+    Route::post('/login', [AuthController::class, 'login']);
+    
+    // تسجيل الخروج
+    Route::post('/logout', [AuthController::class, 'logout']);
 
-// Login + Rate Limiter
-Route::post('auth/login', [AuthController::class, 'login'])
-    ->middleware('throttle:login');
+});
 
-
-// 
-// CITIZEN ROUTES
-// 
+// authenticated routes
 Route::middleware(['auth:sanctum', 'ensure.active'])->group(function () {
 
-    Route::post('auth/logout', [AuthController::class, 'logout']);
+    // citizen routes
+    Route::middleware(['role:citizen'])->group(function () {
 
-    // Complaints
-    Route::get('my-complaints', [ComplaintController::class, 'index']);
-    Route::post('complaints', [ComplaintController::class, 'store']);
-    Route::get('complaints/{uuid}', [ComplaintController::class, 'show']);
-    Route::post('complaints/{uuid}/additional-info', [ComplaintController::class, 'submitAdditionalInfo']);
+        // انشاء شكوى
+        Route::post('/complaints', [ComplaintController::class, 'store']);
 
-    // Media
-    Route::post('complaints/{uuid}/media', [MediaController::class, 'upload']);
+        //عرض شكاويي 
+        Route::get('/my/complaints', [ComplaintController::class, 'index']);
 
-    // Notifications
-    Route::get('notifications', [NotificationController::class, 'index']);
-    Route::post('notifications/{id}/read', [NotificationController::class, 'markRead']);
+        //عرض الشكاوي لجهة معينة
+        Route::get('/complaints/{id}', [ComplaintController::class, 'show']);
+
+        //اضافة معلومات حسب الجهة 
+        Route::post('/complaints/{id}/additional-info', [ComplaintController::class, 'submitAdditionalInfo']);
+
+        //ارسال فايل 
+        Route::post('/complaints/{id}/media', [MediaController::class, 'upload']);
+
+        //
+        Route::get('/notifications', [NotificationController::class, 'index']);
+        //
+        Route::post('/notifications/{id}/read', [NotificationController::class, 'markRead']);
+        // اختيار جهة ما 
+        Route::get('/agencies', [AdminController::class, 'listAgencies']);
+        // اختيار نوع شكوى 
+        Route::get('/agencies/{id}/complaint-types', [ComplaintTypeController::class, 'forAgency']);
+    });
+
+    // employee
+    Route::middleware(['role:employee'])->prefix('dashboard')->group(function () {
+
+        // عرض ليستة الشكاوي 
+        Route::get('/complaints', [EmployeeController::class, 'listForAgency']);
+
+        //فقل الشكوى 
+        Route::post('/complaints/{id}/lock', [EmployeeController::class, 'lockComplaint']);
+
+        //تحديث الحالة من نوع لنوع حسب الحالي 
+        Route::put('/complaints/{id}/status', [EmployeeController::class, 'updateStatus']);
+
+        //طلب معلومات من المواطن 
+        Route::post('/complaints/{id}/request-info', [EmployeeController::class, 'requestInfo']);
+
+        //رفع ميديا لجهة اعلى 
+        Route::post('/complaints/{id}/media', [MediaController::class, 'upload']);
+
+        // تسليم الشكوى لموظف ثاني 
+        Route::post('/complaints/{id}/assign', [EmployeeController::class, 'assignComplaint']);
+    });
+
+    // admin (supervisor)
+    Route::middleware(['role:super_admin'])->prefix('super_admin')->group(function () {
+        // admin CRUD agencies
+        //عرض الوكالات (الجهات)
+        Route::get('/agencies', [AdminController::class, 'listAgencies']);
+
+        // عرض انواع الشكاوي لجهة معينة
+        Route::get('/agencies/{id}/complaint-types', [ComplaintTypeController::class, 'forAgency']);
+
+        //انشاء موظف
+        Route::post('/employees', [AdminController::class, 'createEmployee']);
+
+        //انشاؤ جهة جديدة 
+        Route::post('/agencies', [AdminController::class, 'createAgency']);
+
+        //تعديل جهة ما 
+        Route::put('/agencies/{id}', [AdminController::class, 'updateAgency']);
+
+        //حذف جهة 
+        Route::delete('/agencies/{id}', [AdminController::class, 'deleteAgency']);
+
+        // manage employees
+        // عرض جميع الموظفين
+        Route::get('/employees', [AdminController::class, 'listEmployees']);
+
+        // تعديل ملف موظف 
+        Route::put('/employees/{id}', [AdminController::class, 'updateEmployee']);
+
+        //حذف الموظف
+        Route::delete('/employees/{id}', [AdminController::class, 'deleteEmployee']);
+
+        //توقيف موظف
+        Route::put('/users/{id}/active', [AdminController::class, 'toggleUserActive']);
+
+        // الاحصائيات والتقارير 
+        Route::get('/reports/overview', [AdminController::class, 'reportOverview']);
+    });
 });
-
-
-// 
-// EMPLOYEE ROUTES
-// 
-Route::middleware(['auth:sanctum', 'ensure.active', 'role:employee'])
-    ->prefix('dashboard')
-    ->group(function () {
-
-        Route::get('complaints', [EmployeeController::class, 'listForAgency']);
-
-        Route::post('complaints/{uuid}/lock', [EmployeeController::class, 'lockComplaint'])
-            ->middleware('prevent.concurrent');
-
-        Route::put('complaints/{uuid}/status', [EmployeeController::class, 'updateStatus'])
-            ->middleware('prevent.concurrent');
-
-        Route::post('complaints/{uuid}/request-info', [EmployeeController::class, 'requestInfo']);
-    });
-
-
-// 
-// ADMIN ROUTES
-// 
-Route::middleware(['auth:sanctum', 'role:admin'])
-    ->prefix('admin')
-    ->group(function () {
-
-        Route::post('employees', [AdminController::class, 'createEmployee']);
-
-        Route::get('agencies', [AdminController::class, 'listAgencies']);
-    });

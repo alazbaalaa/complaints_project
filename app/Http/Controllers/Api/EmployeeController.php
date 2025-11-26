@@ -4,12 +4,12 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
-use App\Repositories\Interfaces\ComplaintRepositoryInterface;
+use Illuminate\Support\Facades\Validator;
+use App\Models\Complaint;
 use App\Services\ComplaintService;
-use App\Http\Responses\ApiResponse;
-use App\Http\Requests\Employee\UpdateStatusRequest;
-use App\Http\Requests\Employee\RequestMoreInfoRequest;
+use App\Repositories\Interfaces\ComplaintRepositoryInterface;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 class EmployeeController extends Controller
@@ -17,79 +17,186 @@ class EmployeeController extends Controller
     protected $complaintRepo;
     protected $complaintService;
 
-    public function __construct(ComplaintRepositoryInterface $complaintRepo, ComplaintService $complaintService)
-    {
+    public function __construct(
+        ComplaintRepositoryInterface $complaintRepo,
+        ComplaintService $complaintService
+    ) {
         $this->complaintRepo = $complaintRepo;
         $this->complaintService = $complaintService;
     }
 
-    // GET /api/dashboard/complaints
+    /**
+     * عرض شكاوى الجهة
+     */
     public function listForAgency(Request $request)
     {
-        $filters = $request->only(['status']);
-        $agId = $request->user()->government_agency_id;
-        $data = \App\Models\Complaint::where('government_agency_id', $agId)
-            ->when($filters['status'] ?? null, fn($q,$s)=>$q->where('status',$s))
-            ->orderByDesc('created_at')->get();
+        $agencyId = $request->user()->government_agency_id;
+        $status = $request->get('status');
 
-        return ApiResponse::success($data, 'Agency complaints retrieved');
+        $complaints = Complaint::where('government_agency_id', $agencyId)
+            ->when($status, fn($q) => $q->where('status', $status))
+            ->orderByDesc('created_at')
+            ->with(['user', 'type'])
+            ->get();
+
+        return response()->json($complaints);
     }
 
-    // POST /api/dashboard/complaints/{uuid}/lock
-    public function lockComplaint(Request $request, $uuid)
+    /**
+     * قفل الشكوى لمدة 15 دقيقة
+     */
+    public function lockComplaint(Request $request, $id)
     {
-        $complaint = $this->complaintRepo->findByUuid($uuid);
-        if (!$complaint) return ApiResponse::notFound('Complaint not found');
+        $employee = $request->user();
+        $complaint = Complaint::where('id', $id)->first();
 
-        if ($complaint->locked_by && $complaint->locked_by != $request->user()->id) {
-            return ApiResponse::error('Locked by another user', null, 423);
+        if (!$complaint) return response()->json(['message' => 'Complaint not found'], 404);
+
+        if ($complaint->government_agency_id !== $employee->government_agency_id)
+            return response()->json(['message' => 'Forbidden'], 403);
+
+        // Check lock status
+        if ($complaint->locked_by && $complaint->locked_by != $employee->id) {
+            // If lock expired → free it
+            if ($complaint->lock_expires_at && Carbon::now()->greaterThan($complaint->lock_expires_at)) {
+                $complaint->locked_by = null;
+                $complaint->lock_expires_at = null;
+                $complaint->save();
+            } else {
+                return response()->json(['message' => 'Complaint locked by another employee'], 423);
+            }
         }
 
-        $this->complaintRepo->lock($complaint->id, $request->user()->id);
+        // Lock for current employee
+        $complaint->locked_by = $employee->id;
+        $complaint->lock_expires_at = Carbon::now()->addMinutes(15);
+        $complaint->save();
 
         DB::table('complaint_histories')->insert([
             'complaint_id' => $complaint->id,
-            'action' => 'locked',
-            'old_value' => null,
-            'new_value' => $request->user()->id,
-            'note' => 'Locked by employee',
-            'performed_by' => $request->user()->id,
-            'created_at' => now()
+            'action'       => 'lock',
+            'new_value'    => $employee->id,
+            'performed_by' => $employee->id,
+            'created_at'   => now()
         ]);
 
-        return ApiResponse::success(null, 'Complaint locked');
+        return response()->json(['message' => 'Complaint locked for 15 minutes']);
     }
 
-    // PUT /api/dashboard/complaints/{uuid}/status
-    public function updateStatus(UpdateStatusRequest $request, $uuid)
+    /**
+     * تحديث حالة الشكوى
+     */
+    public function updateStatus(Request $request, $id)
+{
+    $employee = $request->user();
+    $complaint = Complaint::where('id', $id)->first();
+
+    if (!$complaint) return response()->json(['message' => 'Not found'], 404);
+
+    if ($complaint->government_agency_id !== $employee->government_agency_id)
+        return response()->json(['message' => 'Forbidden'], 403);
+
+    // Must be locked by this employee
+    if ($complaint->locked_by !== $employee->id)
+        return response()->json(['message' => 'You must lock complaint first'], 423);
+
+    // ←←← هنا كان الخطأ: يجب تعريف المتغير قبل استخدامه
+    $newStatus = $request->get('status');
+    $note      = $request->get('note');
+
+    $oldStatus = $complaint->status;
+    $complaint->status = $newStatus;
+    $complaint->save();
+
+    DB::table('complaint_histories')->insert([
+        'complaint_id' => $complaint->id,
+        'action'       => 'status_change',
+        'old_value'    => $oldStatus,
+        'new_value'    => $newStatus,
+        'note'         => $note,
+        'performed_by' => $employee->id,
+        'created_at'   => now()
+    ]);
+
+    // Insert Notification (Auto ID)
+    DB::table('notifications')->insert([
+        'user_id'           => $complaint->user_id,
+        'sender_id'         => $employee->id,
+        'title'             => 'تغيير حالة الشكوى',
+        'message'           => "تم تغيير حالة شكواك إلى: {$newStatus}",
+        'notification_type' => 'info',
+        'notifiable_id'     => $complaint->id,
+        'notifiable_type'   => Complaint::class,
+        'created_at'        => now(),
+        'updated_at'        => now(),
+    ]);
+
+    return response()->json(['message' => 'Status updated']);
+}
+
+
+    /**
+     * طلب معلومات إضافية من المواطن
+     */
+    public function requestInfo(Request $request, $id)
     {
-        $complaint = $this->complaintRepo->findByUuid($uuid);
-        if (!$complaint) return ApiResponse::notFound('Complaint not found');
+        $employee = $request->user();
+        $message = $request->message;
 
-        if ($request->user()->government_agency_id != $complaint->government_agency_id) {
-            return ApiResponse::forbidden('Forbidden');
-        }
-
-        $old = $complaint->status;
-        $this->complaintRepo->updateStatus($complaint->id, $request->input('status'));
+        $complaint = Complaint::where('id', $id)->first();
+        if (!$complaint) return response()->json(['message' => 'Not found'], 404);
 
         DB::table('complaint_histories')->insert([
             'complaint_id' => $complaint->id,
-            'action' => 'status_change',
-            'old_value' => $old,
-            'new_value' => $request->input('status'),
-            'note' => $request->input('note'),
-            'performed_by' => $request->user()->id,
-            'created_at' => now()
+            'action'       => 'request_more_info',
+            'new_value'    => $message,
+            'note'         => 'Employee requested more info',
+            'performed_by' => $employee->id,
+            'created_at'   => now()
         ]);
 
-        // notify citizen:
         DB::table('notifications')->insert([
-            'uuid' => Str::uuid(),
+            //'id'              => Str::id(),
+            'user_id'           => $complaint->user_id,
+            'sender_id'         => $employee->id,
+            'title'             => 'طلب معلومات إضافية',
+            'message'           => $message,
+            'notification_type' => 'info',
+            'notifiable_id'     => $complaint->id,
+            'notifiable_type'   => Complaint::class,
+            'created_at'        => now(),
+            'updated_at'        => now()
+        ]);
+
+        return response()->json(['message' => 'Request sent']);
+    }
+
+    // اعطاء الشكوى لموظف اهر 
+    public function assignComplaint(Request $request, $id)
+    {
+        $v = Validator::make($request->all(), [
+            'assignee_id' => 'required|exists:users,id'
+        ]);
+        if ($v->fails()) return response()->json(['errors'=>$v->errors()],422);
+
+        $complaint = $this->complaintRepo->findById($id);
+        if (!$complaint) return response()->json(['message'=>'Not found'],404);
+
+        // تأكد أن الموظف ينتمي لنفس الجهة
+        $assignee = \App\Models\User::find($request->input('assignee_id'));
+        if (!$assignee || $assignee->government_agency_id != $request->user()->government_agency_id) {
+            return response()->json(['message'=>'Assignee must belong to the same agency'],403);
+        }
+
+        $this->complaintService->assign($complaint->id, $assignee->id, $request->user()->id);
+
+        // سجل إشعار للمواطن
+        DB::table('notifications')->insert([
+            //'id' => (string) \Illuminate\Support\Str::id(),
             'user_id' => $complaint->user_id,
             'sender_id' => $request->user()->id,
-            'title' => ' change statement complaint',
-            'message' => "statue complaint  {$complaint->reference_code} changed to   {$request->input('status')}",
+            'title' => 'تم تحويل الشكوى إلى موظف آخر',
+            'message' => "شكواك {$complaint->reference_code} تم تحويلها إلى موظف",
             'notification_type' => 'info',
             'notifiable_id' => $complaint->id,
             'notifiable_type' => \App\Models\Complaint::class,
@@ -97,39 +204,8 @@ class EmployeeController extends Controller
             'updated_at' => now()
         ]);
 
-        return ApiResponse::success(null, 'Status updated');
-    }
-
-    // POST /api/dashboard/complaints/{uuid}/request-info
-    public function requestInfo(RequestMoreInfoRequest $request, $uuid)
-    {
-        $complaint = $this->complaintRepo->findByUuid($uuid);
-        if (!$complaint) return ApiResponse::notFound('Complaint not found');
-
-        DB::table('complaint_histories')->insert([
-            'complaint_id' => $complaint->id,
-            'action' => 'request_info',
-            'old_value' => null,
-            'new_value' => $request->input('message'),
-            'note' => 'Employee requested additional info',
-            'performed_by' => $request->user()->id,
-            'created_at' => now()
-        ]);
-
-        // notification
-        DB::table('notifications')->insert([
-            'uuid' => Str::uuid(),
-            'user_id' => $complaint->user_id,
-            'sender_id' => $request->user()->id,
-            'title' => ' aske for addition informaition', // طلب معلومات إضافية
-            'message' => $request->input('message'),
-            'notification_type' => 'info',
-            'notifiable_id' => $complaint->id,
-            'notifiable_type' => \App\Models\Complaint::class,
-            'created_at' => now(),
-            'updated_at' => now()
-        ]);
-
-        return ApiResponse::success(null, 'Request sent to citizen');
+        return response()->json(['message'=>'Assigned']);
     }
 }
+
+
