@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use PDF; // facade for barryvdh/laravel-dompdf
 
 // class AdminController extends Controller
 // {
@@ -266,19 +267,57 @@ class AdminController extends Controller
     }
 
     // Create agency
-    public function createAgency(Request $request)
-    {
-        $v = Validator::make($request->all(), [
-            'agency_name' => 'required|string',
-            'email' => 'nullable|email',
-            'phone' => 'nullable|string',
-            'description' => 'nullable|string'
-        ]);
-        if ($v->fails()) return response()->json(['errors'=>$v->errors()],422);
+    // public function createAgency(Request $request)
+    // {
+    //     $v = Validator::make($request->all(), [
+    //         'agency_name' => 'required|string',
+    //         'email' => 'nullable|email',
+    //         'phone' => 'nullable|string',
+    //         'description' => 'nullable|string'
+    //     ]);
+    //     if ($v->fails()) return response()->json(['errors'=>$v->errors()],422);
 
-        $agency = GovernmentAgency::create($v->validated());
-        return response()->json(['message'=>'Agency created','agency'=>$agency],201);
+    //     $agency = GovernmentAgency::create($v->validated());
+    //     return response()->json(['message'=>'Agency created','agency'=>$agency],201);
+    // }
+
+    public function createAgency(Request $request)
+{
+    $validated = $request->validate([
+        'agency_name' => 'required|string',
+        'description' => 'nullable|string',
+        'complaint_types' => 'nullable|array',
+        'complaint_types.*.name' => 'required_with:complaint_types|string',
+    ]);
+
+    // إنشاء الجهة
+    $agency = GovernmentAgency::create([
+        'agency_name' => $validated['agency_name'],
+        'description' => $validated['description'] ?? null,
+    ]);
+
+    // إنشاء أنواع الشكاوى إن وُجدت
+    if (!empty($validated['complaint_types'])) {
+        foreach ($validated['complaint_types'] as $type) {
+            ComplaintType::create([
+                'government_agency_id' => $agency->id,   // إلزامي
+                'name' => $type['name']
+            ]);
+        }
+    } else {
+        // إنشاء نوع افتراضي إذا لم يرسل المشرف أي أنواع
+        ComplaintType::create([
+            'government_agency_id' => $agency->id,
+            'name' => 'General Complaint'
+        ]);
     }
+
+    return response()->json([
+        'message' => 'Agency created successfully',
+        'agency' => $agency
+    ]);
+}
+
 
     // عرض جميع الموظفين
     public function listEmployees()
@@ -346,14 +385,28 @@ class AdminController extends Controller
             'email' => 'sometimes|email|unique:users,email,'.$id,
             'phone' => 'sometimes|string|unique:users,phone,'.$id,
             'government_agency_id' => 'nullable|exists:government_agencies,id',
-            'is_active' => 'nullable|boolean'
+            'is_active' => 'nullable|boolean',
+            'role' => 'nullable|string'
+
         ]);
         if ($v->fails()) return response()->json(['errors'=>$v->errors()],422);
 
         $user = User::find($id);
         if (!$user) return response()->json(['message'=>'Not found'],404);
 
-        $user->update($v->validated());
+        $user->fill($v->validated());
+        $user->save();
+
+        // إذا أرسل role -> نغيره (نزيل كل الأدوار القديمة ونعطي الدور المرسل)
+        if ($request->filled('role')) {
+        $role = $request->input('role');
+        // تحقق أن الدور موجود (أو أن المشرف سمح بإنشائه)
+        if (\Spatie\Permission\Models\Role::where('name',$role)->exists()) {
+            $user->syncRoles([$role]);
+        } else {
+            return response()->json(['message'=>'Role does not exist'],422);
+        }
+        }
         return response()->json(['message'=>'Employee updated','user'=>$user]);
     }
 
@@ -384,21 +437,67 @@ class AdminController extends Controller
     // Basic reports example
     public function reportOverview(Request $request)
     {
-        $from = $request->query('from');
-        $to = $request->query('to');
+    $from = $request->query('from');
+    $to = $request->query('to');
 
-        $query = \App\Models\Complaint::query();
+    $query = \App\Models\Complaint::query();
 
-        if ($from) $query->whereDate('created_at', '>=', $from);
-        if ($to) $query->whereDate('created_at', '<=', $to);
+    if ($from) $query->whereDate('created_at', '>=', $from);
+    if ($to) $query->whereDate('created_at', '<=', $to);
 
-        $total = $query->count();
-        $by_status = \App\Models\Complaint::select('status', \DB::raw('count(*) as cnt'))
-            ->groupBy('status')->pluck('cnt','status');
+    $total = $query->count();
+    $by_status = \App\Models\Complaint::select('status', \DB::raw('count(*) as cnt'))
+        ->groupBy('status')->pluck('cnt','status');
 
-        return response()->json([
-            'total_complaints' => $total,
-            'by_status' => $by_status
-        ]);
+    $total_employees = \App\Models\User::role('employee')->count();
+    $active_employees = \App\Models\User::role('employee')->where('is_active', true)->count();
+
+    return response()->json([
+        'total_complaints' => $total,
+        'by_status' => $by_status,
+        'total_employees' => $total_employees,
+        'active_employees' => $active_employees
+    ]);
     }
+
+    public function exportCsv(Request $request)
+    {
+    $filename = 'complaints_export_'.date('Ymd_His').'.csv';
+    $columns = ['id','reference_code','title','status','created_at','government_agency_id','user_id'];
+
+    $callback = function() use ($columns) {
+        $handle = fopen('php://output', 'w');
+        fputcsv($handle, $columns);
+
+        \App\Models\Complaint::orderBy('id')->chunk(200, function($rows) use ($handle) {
+            foreach ($rows as $row) {
+                fputcsv($handle, [
+                    $row->id,
+                    $row->reference_code,
+                    $row->title,
+                    $row->status,
+                    $row->created_at,
+                    $row->government_agency_id,
+                    $row->user_id
+                ]);
+            }
+        });
+
+        fclose($handle);
+    };
+
+    return response()->stream($callback, 200, [
+        "Content-Type" => "text/csv",
+        "Content-Disposition" => "attachment; filename={$filename}"
+    ]);
+    }
+
+    public function exportPdf(Request $request)
+    {
+    $complaints = \App\Models\Complaint::with(['user','type','governmentAgency'])->limit(500)->get();
+    $pdf = PDF::loadView('exports.complaints_pdf', compact('complaints'));
+    return $pdf->download('complaints_'.date('Ymd_His').'.pdf');
+    }
+
 }
+

@@ -75,6 +75,21 @@ class Complaint extends Model
         return $this->belongsTo(User::class, 'user_id');
     }
 
+    public function extraInfo()
+    {
+    return $this->hasMany(\App\Models\ComplaintExtraInfo::class, 'complaint_id');
+    }
+
+    public function history()
+    {
+    return $this->hasMany(ComplaintHistory::class, 'complaint_id');
+    }
+
+    public function notes()
+    {
+    return $this->hasMany(ComplaintNote::class);
+    }
+
 }
 
 

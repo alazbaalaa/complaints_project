@@ -10,7 +10,9 @@ use App\Services\ComplaintService;
 use App\Services\MediaService;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\DB;
-
+use App\Models\Complaint;
+use App\Models\ComplaintExtraInfo;
+use Illuminate\Support\Str;
 class ComplaintController extends Controller
 {
     protected $complaintService;
@@ -120,34 +122,75 @@ class ComplaintController extends Controller
 
     public function submitAdditionalInfo(Request $request, $id)
     {
-        $v = Validator::make($request->all(), [
-            'message' => 'required|string',
-            'files.*' => 'nullable|file|max:10240'
-        ]);
+    $user = $request->user();
 
-        if ($v->fails()) {
-            return response()->json(['errors'=>$v->errors()],422);
+    $complaint = Complaint::find($id);
+    if (!$complaint) return response()->json(['message'=>'Not found'], 404);
+
+    // Validate
+    $v = Validator::make($request->all(), [
+        'text' => 'nullable|string',
+        'files.*' => 'file|max:10240' // max 10MB each
+    ]);
+    if ($v->fails()) return response()->json(['errors'=>$v->errors()], 422);
+
+    $filesMeta = [];
+    if ($request->hasFile('files')) {
+        foreach ($request->file('files') as $file) {
+            $filename = Str::uuid() . '.' . $file->getClientOriginalExtension();
+            $path = $file->storeAs("complaints/{$complaint->id}/extra", $filename, 'public');
+            $filesMeta[] = [
+                'path' => $path,
+                'original_name' => $file->getClientOriginalName(),
+                'mime' => $file->getMimeType(),
+                'size' => $file->getSize(),
+            ];
         }
-
-        $complaint = $this->complaintService->findById($id);
-        if (!$complaint) return response()->json(['message'=>'Not found'],404);
-
-        DB::table('complaint_histories')->insert([
-            'complaint_id' => $complaint->id,
-            'action'       => 'citizen_additional_info',
-            'new_value'    => $request->message,
-            'performed_by' => $request->user()->id,
-            'created_at'   => now()
-        ]);
-
-        if ($request->hasFile('files')) {
-            foreach ($request->file('files') as $file) {
-                $this->mediaService->upload($complaint->id, $file, $request->user()->id);
-            }
-        }
-
-        return response()->json(['message'=>'Additional info submitted']);
     }
+
+    $extra = ComplaintExtraInfo::create([
+        'complaint_id' => $complaint->id,
+        'sender_id' => $user->id,
+        'sender_type' => 'citizen',
+        'text' => $request->input('text'),
+        'files' => $filesMeta
+    ]);
+
+    // Optionally notify employees of this agency:
+    // dispatch notification insert or event
+
+    return response()->json(['message'=>'Additional info submitted','extra'=>$extra],201);
+    }
+    // public function submitAdditionalInfo(Request $request, $id)
+    // {
+    //     $v = Validator::make($request->all(), [
+    //         'message' => 'required|string',
+    //         'files.*' => 'nullable|file|max:10240'
+    //     ]);
+
+    //     if ($v->fails()) {
+    //         return response()->json(['errors'=>$v->errors()],422);
+    //     }
+
+    //     $complaint = $this->complaintService->findById($id);
+    //     if (!$complaint) return response()->json(['message'=>'Not found'],404);
+
+    //     DB::table('complaint_histories')->insert([
+    //         'complaint_id' => $complaint->id,
+    //         'action'       => 'citizen_additional_info',
+    //         'new_value'    => $request->message,
+    //         'performed_by' => $request->user()->id,
+    //         'created_at'   => now()
+    //     ]);
+
+    //     if ($request->hasFile('files')) {
+    //         foreach ($request->file('files') as $file) {
+    //             $this->mediaService->upload($complaint->id, $file, $request->user()->id);
+    //         }
+    //     }
+
+    //     return response()->json(['message'=>'Additional info submitted']);
+    // }
 
     public function listComplaintTypes($agencyId)
     {

@@ -11,6 +11,7 @@ use App\Repositories\Interfaces\ComplaintRepositoryInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
+use App\Models\ComplaintExtraInfo;
 
 class EmployeeController extends Controller
 {
@@ -41,6 +42,34 @@ class EmployeeController extends Controller
 
         return response()->json($complaints);
     }
+
+    public function show($id)
+    {
+    $employee = auth()->user();
+
+    // الشكوى فقط من نفس الجهة يلي يبشتغل فيها الموظف
+    $complaint = Complaint::where('id', $id)
+        ->where('government_agency_id', $employee->government_agency_id)
+        ->with([
+            'user:id,first_name,middle_name,last_name,phone',
+            'type:id,name',
+            'media',
+            'history' => function ($query) {
+                $query->orderBy('created_at', 'asc');
+            }
+        ])
+        ->first();
+
+    if (!$complaint) {
+        return response()->json(['message' => 'Complaint not found'], 404);
+    }
+
+    return response()->json([
+        'message' => 'Success',
+        'complaint' => $complaint
+    ]);
+    }
+
 
     /**
      * قفل الشكوى لمدة 15 دقيقة
@@ -87,7 +116,7 @@ class EmployeeController extends Controller
      * تحديث حالة الشكوى
      */
     public function updateStatus(Request $request, $id)
-{
+    {
     $employee = $request->user();
     $complaint = Complaint::where('id', $id)->first();
 
@@ -100,7 +129,6 @@ class EmployeeController extends Controller
     if ($complaint->locked_by !== $employee->id)
         return response()->json(['message' => 'You must lock complaint first'], 423);
 
-    // ←←← هنا كان الخطأ: يجب تعريف المتغير قبل استخدامه
     $newStatus = $request->get('status');
     $note      = $request->get('note');
 
@@ -118,7 +146,7 @@ class EmployeeController extends Controller
         'created_at'   => now()
     ]);
 
-    // Insert Notification (Auto ID)
+    // Insert Notification 
     DB::table('notifications')->insert([
         'user_id'           => $complaint->user_id,
         'sender_id'         => $employee->id,
@@ -132,7 +160,31 @@ class EmployeeController extends Controller
     ]);
 
     return response()->json(['message' => 'Status updated']);
-}
+    }
+
+    public function addInternalNote(Request $request, $id)
+    {
+    $request->validate([
+        'note' => 'required|string'
+    ]);
+
+    $complaint = Complaint::findOrFail($id);
+
+    // Ensure complaint is locked by this employee
+    if ($complaint->locked_by != auth()->id()) {
+        return response()->json(['message' => 'You must lock complaint first'], 403);
+    }
+
+    $note = $complaint->notes()->create([
+        'employee_id' => auth()->id(),
+        'note'        => $request->note,
+    ]);
+
+    return response()->json([
+        'message' => 'Note added successfully',
+        'note'    => $note
+    ], 201);
+    }
 
 
     /**
@@ -205,6 +257,22 @@ class EmployeeController extends Controller
         ]);
 
         return response()->json(['message'=>'Assigned']);
+    }
+
+    public function viewExtraInfo(Request $request, $id)
+    {
+    $employee = $request->user();
+
+    $complaint = Complaint::find($id);
+    if (!$complaint) return response()->json(['message'=>'Not found'], 404);
+
+    if ($complaint->government_agency_id !== $employee->government_agency_id) {
+        return response()->json(['message'=>'Forbidden'], 403);
+    }
+
+    $extras = $complaint->extraInfo()->with('sender')->orderByDesc('created_at')->get();
+
+    return response()->json(['extra_info' => $extras]);
     }
 }
 
